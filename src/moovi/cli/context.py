@@ -12,6 +12,7 @@ from moovi.logic.services import (
     AuthService,
     CatalogService,
     FileService,
+    ForumService,
     PeopleService,
 )
 from moovi.logic.session import MoodleSession
@@ -26,6 +27,7 @@ class Services:
     assignments: AssignmentService
     announcements: AnnouncementService
     files: FileService
+    forums: ForumService
 
 
 def build_services(settings: Settings) -> Services:
@@ -46,4 +48,5 @@ def build_services(settings: Settings) -> Services:
         assignments=AssignmentService(session),
         announcements=AnnouncementService(session),
         files=FileService(session),
+        forums=ForumService(session),
     )

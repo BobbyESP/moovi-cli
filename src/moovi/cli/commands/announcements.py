@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 
+from moovi.cli.commands.arguments import positive_id
 from moovi.cli.context import Services
 from moovi.cli.formats.base import Formatter
 from moovi.cli.tables import AnnouncementContentTable, AnnouncementsTable
@@ -28,7 +29,7 @@ def register(
     announcements.add_argument("course_id", type=int, metavar="COURSE_ID")
     announcements.add_argument(
         "--forum-id",
-        type=_positive_int,
+        type=positive_id,
         default=None,
         metavar="ID",
         help="Usar un foro concreto si hay ambigüedad",
@@ -41,7 +42,7 @@ def register(
         help="Ver el contenido de un anuncio de Moovi",
     )
     content.add_argument(
-        "announcement_id", type=_positive_int, metavar="ANNOUNCEMENT_ID"
+        "announcement_id", type=positive_id, metavar="ANNOUNCEMENT_ID"
     )
     content.set_defaults(handler=_announcement_content)
 
@@ -94,15 +95,3 @@ def _print_forums(course_id: int, forums: tuple[Forum, ...], title: str) -> None
         return
     for forum in forums:
         sys.stderr.write(f"  - {forum.id}: {forum.name} [{forum.type}]\n")
-
-
-def _positive_int(value: str) -> int:
-    try:
-        number = int(value)
-    except ValueError as exc:
-        raise argparse.ArgumentTypeError(
-            f"'{value}' no es un número entero"
-        ) from exc
-    if number <= 0:
-        raise argparse.ArgumentTypeError("el id debe ser mayor que cero")
-    return number

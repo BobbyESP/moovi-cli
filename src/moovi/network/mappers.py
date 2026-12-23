@@ -8,14 +8,15 @@ from typing import Any
 
 from moovi.domain.errors import ApiError
 from moovi.domain.models import (
-    Announcement,
     AnnouncementContent,
     Assignment,
     Course,
+    Discussion,
     Forum,
     Group,
     Module,
     Participant,
+    Post,
     RemoteFile,
     Role,
     Section,
@@ -224,29 +225,85 @@ def _map_forum(item: Mapping[str, Any]) -> Forum:
         name=str(item.get("name", "")),
         type=str(item.get("type", "")),
         force_subscribe=_as_bool(item.get("forcesubscribe")),
+        num_discussions=_optional_int(item.get("numdiscussions")),
     )
 
 
-def map_announcements(data: object) -> list[Announcement]:
+def map_discussions(data: object) -> list[Discussion]:
     if not isinstance(data, Mapping):
         return []
     return [
-        _map_announcement(item)
+        _map_discussion(item)
         for item in data.get("discussions") or ()
         if isinstance(item, Mapping)
     ]
 
 
-def _map_announcement(item: Mapping[str, Any]) -> Announcement:
-    return Announcement(
-        id=int(item.get("id", 0)),
+def _map_discussion(item: Mapping[str, Any]) -> Discussion:
+    # En esta respuesta `id` es el primer mensaje y `discussion` el hilo.
+    return Discussion(
+        id=int(item.get("discussion", 0) or 0),
+        post_id=int(item.get("id", 0)),
         subject=str(item.get("name", "")),
         author=str(item.get("userfullname", "")),
         created=timestamp(item.get("created")),
+        modified=timestamp(item.get("timemodified")),
         num_replies=int(item.get("numreplies", 0) or 0),
         pinned=_as_bool(item.get("pinned")),
         locked=_as_bool(item.get("locked")),
     )
+
+
+def map_posts(data: object) -> list[Post]:
+    if not isinstance(data, Mapping) or not isinstance(data.get("posts"), list):
+        raise ApiError(
+            "invalidresponse",
+            "Respuesta inesperada de mod_forum_get_discussion_posts.",
+        )
+    return [_map_post(item) for item in _items(data["posts"])]
+
+
+def _map_post(item: Mapping[str, Any]) -> Post:
+    return Post(
+        id=int(item.get("id", 0)),
+        discussion_id=int(item.get("discussionid", 0)),
+        subject=str(item.get("subject") or ""),
+        author=_author_name(item),
+        parent_id=_optional_int(item.get("parentid")) or None,
+        created=timestamp(item.get("timecreated")),
+        modified=timestamp(item.get("timemodified")),
+        message_format=_message_format(item),
+        message=str(item.get("message") or ""),
+        attachments=tuple(
+            # Los adjuntos de un mensaje traen `url`, no `fileurl`.
+            _map_remote_file({**attachment, "fileurl": attachment["url"]})
+            for attachment in _items(item.get("attachments"))
+            if attachment.get("filename") and attachment.get("url")
+        ),
+        deleted=_as_bool(item.get("isdeleted")),
+        private_reply=_as_bool(item.get("isprivatereply")),
+    )
+
+
+def _author_name(post: Mapping[str, Any]) -> str:
+    author = post.get("author")
+    if isinstance(author, Mapping):
+        return str(author.get("fullname") or "")
+    return ""
+
+
+def _message_format(post: Mapping[str, Any]) -> int:
+    try:
+        return int(post.get("messageformat", 1))
+    except (TypeError, ValueError):
+        return 1
+
+
+def _optional_int(value: object) -> int | None:
+    try:
+        return int(value)  # type: ignore[call-overload]
+    except (TypeError, ValueError):
+        return None
 
 
 def map_announcement_content(data: object) -> AnnouncementContent:
@@ -261,22 +318,14 @@ def map_announcement_content(data: object) -> AnnouncementContent:
             "invalidresponse",
             "La respuesta no contiene el post del anuncio.",
         )
-    author = post.get("author")
-    author_name = ""
-    if isinstance(author, Mapping):
-        author_name = str(author.get("fullname") or "")
-    try:
-        message_format = int(post.get("messageformat", 1))
-    except (TypeError, ValueError):
-        message_format = 1
     return AnnouncementContent(
         id=int(post.get("id", 0)),
         discussion_id=int(post.get("discussionid", 0)),
         subject=str(post.get("subject") or ""),
-        author=author_name,
+        author=_author_name(post),
         created=timestamp(post.get("timecreated")),
         modified=timestamp(post.get("timemodified")),
-        message_format=message_format,
+        message_format=_message_format(post),
         message=str(post.get("message") or ""),
     )
 

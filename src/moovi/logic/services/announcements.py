@@ -7,7 +7,7 @@ from moovi.domain.errors import (
     ConfigError,
     NoAnnouncementsForumError,
 )
-from moovi.domain.models import Announcement, AnnouncementContent, Forum
+from moovi.domain.models import AnnouncementContent, Discussion, Forum
 from moovi.logic.session import MoodleSession
 
 DEFAULT_ANNOUNCEMENTS_LIMIT = 10
@@ -23,7 +23,7 @@ class AnnouncementService:
         *,
         forum_id: int | None = None,
         limit: int = DEFAULT_ANNOUNCEMENTS_LIMIT,
-    ) -> list[Announcement]:
+    ) -> list[Discussion]:
         forums = self._session.course_forums(course_id)
         forum = self._select_forum(course_id, forums, forum_id)
         return self._session.forum_discussions(forum.id, limit)

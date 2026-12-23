@@ -4,20 +4,20 @@ from datetime import datetime, timezone
 
 from moovi.cli.tables import AnnouncementContentTable, AnnouncementsTable
 from moovi.cli.tables.base import RichValue
-from moovi.domain.models import Announcement, AnnouncementContent
+from moovi.domain.models import AnnouncementContent, Discussion
 
 
 def test_announcements_table_hides_flags_from_human_table() -> None:
     table = AnnouncementsTable(
         [
-            Announcement(
+            Discussion(
+                8001,
                 9001,
                 "Aviso",
                 "Profesor",
                 datetime(2024, 1, 1, tzinfo=timezone.utc),
-                2,
-                True,
-                False,
+                num_replies=2,
+                pinned=True,
             )
         ]
     )
@@ -27,6 +27,8 @@ def test_announcements_table_hides_flags_from_human_table() -> None:
     assert columns["locked"].table is False
     assert columns["pinned"].csv is True
     assert table.rows[0][0] == 9001
+    assert columns["discussion_id"].header == "HILO"
+    assert table.rows[0][7] == 8001
     assert table.rows[0][5] is True
 
 

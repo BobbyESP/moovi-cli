@@ -9,6 +9,8 @@ import os
 import stat
 from pathlib import Path
 
+import pytest
+
 
 def token_path(tmp_path: Path) -> Path:
     return tmp_path / "cache" / "moovi" / "token.json"
@@ -371,6 +373,7 @@ def test_announcements_raw_csv(run_cli, credentials) -> None:
         "num_replies",
         "pinned",
         "locked",
+        "discussion_id",
     ]
     assert rows[1][3] == "Aviso importante"
 
@@ -558,3 +561,86 @@ def test_login_force_without_tty_fails_cleanly(run_cli, fake_moodle) -> None:
 
     assert result.returncode == 2
     assert "terminal" in result.stderr.lower()
+
+
+def test_forums_lists_every_forum(run_cli, credentials) -> None:
+    assert run_cli("login", extra_env=credentials).returncode == 0
+
+    result = run_cli("forums", "101", "--json", extra_env=credentials)
+
+    assert result.returncode == 0, result.stderr
+    forums = json.loads(result.stdout)
+    assert [(item["id"], item["type"]) for item in forums] == [
+        (2217, "news"),
+        (2218, "general"),
+    ]
+
+
+def test_discussions_expose_the_thread_id(run_cli, credentials, fake_moodle) -> None:
+    assert run_cli("login", extra_env=credentials).returncode == 0
+
+    result = run_cli(
+        "discussions", "2218", "--limit", "5", "--json", extra_env=credentials
+    )
+
+    assert result.returncode == 0, result.stderr
+    first = json.loads(result.stdout)[0]
+    assert (first["id"], first["post_id"]) == (8001, 9001)
+    _, params = fake_moodle.requests[-1]
+    assert (params["forumid"], params["perpage"]) == ("2218", "5")
+
+
+def test_posts_show_the_thread_in_reading_order(run_cli, credentials) -> None:
+    assert run_cli("login", extra_env=credentials).returncode == 0
+
+    result = run_cli("posts", "8001", "--json", extra_env=credentials)
+
+    assert result.returncode == 0, result.stderr
+    posts = json.loads(result.stdout)
+    assert [item["id"] for item in posts] == [9001, 9002, 9004, 9003]
+    assert posts[0]["message"] == "<p>Hola, mundo</p><p>Segundo párrafo</p>"
+    assert posts[0]["message_text"] == "Hola, mundo\nSegundo párrafo"
+    assert posts[0]["attachments"][0]["name"] == "guia.pdf"
+
+
+def test_posts_table_and_raw_output(run_cli, credentials) -> None:
+    assert run_cli("login", extra_env=credentials).returncode == 0
+
+    table = run_cli("posts", "8001", extra_env=credentials)
+    raw = run_cli("posts", "8001", "--format", "raw", extra_env=credentials)
+
+    assert table.returncode == 0, table.stderr
+    assert "↳ Ana Alumna" in table.stdout
+    assert "Adjuntos: guia.pdf" in table.stdout
+    rows = list(csv.DictReader(io.StringIO(raw.stdout)))
+    assert rows[1]["parent_id"] == "9001"
+    assert rows[0]["message_text"] == "Hola, mundo Segundo párrafo"
+    assert rows[0]["attachments"] == "guia.pdf"
+
+
+@pytest.mark.parametrize(
+    ("command", "error"),
+    [
+        ("discussions", "UnknownForumError"),
+        ("posts", "UnknownDiscussionError"),
+    ],
+)
+def test_unknown_forum_ids_explain_what_to_use(
+    run_cli, credentials, command, error
+) -> None:
+    assert run_cli("login", extra_env=credentials).returncode == 0
+
+    result = run_cli(command, "999999999", "--json", extra_env=credentials)
+
+    assert result.returncode == 2
+    payload = json.loads(result.stderr)["error"]
+    assert payload["type"] == error
+    assert "moovi " in payload["message"]
+
+
+@pytest.mark.parametrize("command", ["forums", "discussions", "posts"])
+def test_forum_commands_reject_non_positive_ids(run_cli, command) -> None:
+    result = run_cli(command, "0")
+
+    assert result.returncode == 2
+    assert "mayor que cero" in result.stderr

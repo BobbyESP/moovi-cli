@@ -6,11 +6,11 @@ from collections.abc import Sequence
 
 from moovi.cli.tables.base import Column, RichValue, Table
 from moovi.cli.text import flatten_text, html_to_text
-from moovi.domain.models import Announcement, AnnouncementContent
+from moovi.domain.models import AnnouncementContent, Discussion
 
 
 class AnnouncementsTable(Table):
-    def __init__(self, announcements: Sequence[Announcement]) -> None:
+    def __init__(self, announcements: Sequence[Discussion]) -> None:
         self._announcements = announcements
 
     @property
@@ -23,19 +23,22 @@ class AnnouncementsTable(Table):
             Column("num_replies", "RESPUESTAS"),
             Column("pinned", "FIJADO", table=False),
             Column("locked", "BLOQUEADO", table=False),
+            Column("discussion_id", "HILO"),
         ]
 
     @property
     def rows(self) -> Sequence[Sequence[object]]:
         return [
             (
-                announcement.id,
+                # `announcement-content` recibe el id del mensaje inicial.
+                announcement.post_id,
                 announcement.created,
                 announcement.author,
                 announcement.subject,
                 announcement.num_replies,
                 announcement.pinned,
                 announcement.locked,
+                announcement.id,
             )
             for announcement in self._announcements
         ]
@@ -66,7 +69,7 @@ class AnnouncementContentTable(Table):
     def rows(self) -> Sequence[Sequence[object]]:
         content = self._content
         text = (
-            html_to_text(content.message)
+            html_to_text(content.message, references=True)
             if content.message_format == 1
             else content.message
         )

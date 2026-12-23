@@ -30,14 +30,14 @@ La regla se comprueba automáticamente en `tests/unit/test_architecture.py`: si 
 ```
 src/moovi/
 ├── domain/
-│   ├── models.py      # SiteInfo, Course, Section, Module, RemoteFile, CourseFile, DownloadResult, Role, Participant, Assignment, Forum, Announcement
+│   ├── models.py      # SiteInfo, Course, Section, Module, RemoteFile, CourseFile, DownloadResult, Role, Participant, Assignment, Forum, Discussion, Post
 │   ├── paths.py       # saneado de nombres remotos
 │   ├── values.py      # Token (repr redactado)
 │   └── errors.py      # errores de dominio
 ├── logic/
 │   ├── ports.py       # MoodleGateway, TokenStore, FileStore, ByteStream (Protocol)
 │   ├── session.py     # MoodleSession: token, login y reintento
-│   └── services/      # AuthService, CatalogService, FileService, PeopleService, AssignmentService, AnnouncementService
+│   └── services/      # AuthService, CatalogService, FileService, PeopleService, AssignmentService, AnnouncementService, ForumService
 ├── network/
 │   ├── rest.py        # MoodleRestClient(MoodleGateway)
 │   ├── params.py      # flatten a notación Moodle
@@ -126,7 +126,8 @@ class MoodleGateway(Protocol):
     def course_forums(self, token: Token, course_id: int) -> list[Forum]: ...
     def forum_discussions(
         self, token: Token, forum_id: int, limit: int
-    ) -> list[Announcement]: ...
+    ) -> list[Discussion]: ...
+    def discussion_posts(self, token: Token, discussion_id: int) -> list[Post]: ...
     def discussion_post(
         self, token: Token, post_id: int
     ) -> AnnouncementContent: ...
@@ -169,6 +170,8 @@ class TokenStore(Protocol):
 | `NoAnnouncementsForumError` | La materia no tiene foro de noticias. | 2 |
 | `AmbiguousForumError` | Varios foros de noticias sin desempate. | 2 |
 | `UnknownModuleError` | El módulo pedido no existe o no tiene archivos. | 2 |
+| `UnknownForumError` | El foro no existe. | 2 |
+| `UnknownDiscussionError` | El hilo no existe. | 2 |
 | `IncompleteDownloadError` | El tamaño recibido no coincide con el anunciado. | 3 |
 
 Durante una descarga, los errores de un archivo se registran como resultado `failed` y el resto continúa; `moovi download` termina entonces con código 1. Un token inválido tras reintentar sí aborta la operación.
@@ -191,6 +194,15 @@ Moodle devuelve **HTTP 200** en sus errores; el discriminante es `errorcode` (o 
 `AnnouncementService` localiza el foro de noticias por `type == "news"`, nunca por el nombre. Si hay varios candidatos, prefiere el que tiene `forcesubscribe == 1`; si el empate persiste, pide `--forum-id`. Un id explícito también permite consultar otro foro del curso.
 
 La lectura usa `mod_forum_get_forums_by_courses` y `mod_forum_get_forum_discussions`, ambas en la allowlist de solo lectura. El contenido de un anuncio se obtiene con `mod_forum_get_discussion_post` usando el id del post que muestra el listado. La publicación queda fuera de esta fase: sería `mod_forum_add_discussion` desde una superficie de escritura separada.
+
+## Lectura de foros
+
+`ForumService` expone los tres niveles sin conocer el tipo de foro: foros del curso, hilos (`Discussion`) y mensajes (`Post`, con `mod_forum_get_discussion_posts`). `AnnouncementService` es un atajo sobre los mismos datos.
+
+- En la respuesta de `mod_forum_get_forum_discussions`, `discussion` es el id del hilo e `id` el del primer mensaje: son `Discussion.id` y `Discussion.post_id`. `announcements` muestra el segundo, que es lo que recibe `announcement-content`.
+- `ForumService.list_posts` ordena el árbol en profundidad por `parent_id`. `PostsTable` depende de ese orden para calcular la sangría.
+- La tabla humana envuelve los mensajes a 72 columnas sin partir URL; JSON y CSV no.
+- Moodle no da un `errorcode` estable para un foro o un hilo inexistente (en el segundo caso responde con un error de PHP). `network/rest.py` reconoce ambos mensajes y lanza `UnknownForumError` o `UnknownDiscussionError`.
 
 ## Descarga de archivos
 
@@ -235,7 +247,7 @@ La regla es única:
 - **CSV** convierte HTML a texto y lo aplana a una línea.
 - Si un campo necesita versión legible en JSON, se añade como `<campo>_text` sin sustituir el HTML original.
 
-La conversión vive en `cli/text.py` (`html_to_text`, `flatten_text`). Las tablas usan `RichValue(raw, text, csv_text, json_text)` para dar las representaciones necesarias; los formatters no implementan parsing propio.
+La conversión vive en `cli/text.py` (`html_to_text`, `flatten_text`). Los mensajes de foro usan `references=True` para conservar las URL de los enlaces y marcar las imágenes. Las tablas usan `RichValue(raw, text, csv_text, json_text)` para dar las representaciones necesarias; los formatters no implementan parsing propio.
 
 ## Tests
 

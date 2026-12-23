@@ -8,12 +8,13 @@ from types import TracebackType
 from typing import Protocol, Self
 
 from moovi.domain.models import (
-    Announcement,
     AnnouncementContent,
     Assignment,
     Course,
+    Discussion,
     Forum,
     Participant,
+    Post,
     Section,
     SiteInfo,
     StoredFile,
@@ -63,7 +64,11 @@ class MoodleGateway(Protocol):
 
     def forum_discussions(
         self, token: Token, forum_id: int, limit: int
-    ) -> list[Announcement]: ...
+    ) -> list[Discussion]: ...
+
+    def discussion_posts(self, token: Token, discussion_id: int) -> list[Post]:
+        """Mensajes de un hilo, en orden cronológico."""
+        ...
 
     def discussion_post(
         self, token: Token, post_id: int

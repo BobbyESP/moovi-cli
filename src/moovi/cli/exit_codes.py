@@ -14,6 +14,8 @@ from moovi.domain.errors import (
     NetworkError,
     NoAnnouncementsForumError,
     ReadOnlyViolation,
+    UnknownDiscussionError,
+    UnknownForumError,
     UnknownModuleError,
 )
 
@@ -28,6 +30,8 @@ def exit_code_for(error: MooviError) -> int:
             AmbiguousForumError,
             NoAnnouncementsForumError,
             UnknownModuleError,
+            UnknownForumError,
+            UnknownDiscussionError,
         ),
     ):
         return 2
