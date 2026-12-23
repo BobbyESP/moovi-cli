@@ -87,6 +87,16 @@ uv run moovi announcement-content 63251 --json
 
 En JSON, `message` es el HTML original y `message_text` el texto limpio. En tabla/CSV se usa el texto limpio.
 
+## Leer un hilo de un foro
+
+```bash
+uv run moovi forums 12345 --json
+uv run moovi discussions 2218 --limit 20 --json
+uv run moovi posts 48026 --json | jq -r '.[] | "\(.author): \(.message_text)"'
+```
+
+`parent_id` indica a qué mensaje responde cada uno. Para buscar un hilo por asunto, filtra la salida de `discussions`.
+
 ## Alumnado de un grupo
 
 ```bash

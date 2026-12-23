@@ -93,6 +93,16 @@ def test_forum_discussions(fake_moodle) -> None:
     assert params["perpage"] == "3"
 
 
+def test_discussion_posts(fake_moodle) -> None:
+    posts = client(fake_moodle).discussion_posts(Token("test-token"), 8001)
+
+    assert [post.parent_id for post in posts] == [None, 9001, 9001, 9002]
+    _, params = fake_moodle.requests[-1]
+    assert params["wsfunction"] == "mod_forum_get_discussion_posts"
+    assert params["discussionid"] == "8001"
+    assert (params["sortby"], params["sortdirection"]) == ("created", "ASC")
+
+
 def test_discussion_post(fake_moodle) -> None:
     content = client(fake_moodle).discussion_post(Token("test-token"), 9001)
 

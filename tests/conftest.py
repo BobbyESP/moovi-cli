@@ -164,6 +164,8 @@ ANNOUNCEMENTS: dict[str, Any] = {
     "discussions": [
         {
             "id": 9001,
+            "discussion": 8001,
+            "timemodified": 1704067200,
             "name": "Aviso importante",
             "userfullname": "Profesor Uno",
             "created": 1704067200,
@@ -173,6 +175,8 @@ ANNOUNCEMENTS: dict[str, Any] = {
         },
         {
             "id": 9002,
+            "discussion": 8002,
+            "timemodified": 1704240000,
             "name": "Segundo aviso",
             "userfullname": "Profesor Uno",
             "created": 1704153600,
@@ -181,6 +185,54 @@ ANNOUNCEMENTS: dict[str, Any] = {
             "locked": False,
         },
     ],
+    "warnings": [],
+}
+
+
+def _post(
+    post_id: int, parent_id: int | None, author: str, message: str, **extra: Any
+) -> dict[str, Any]:
+    return {
+        "id": post_id,
+        "discussionid": 8001,
+        "parentid": parent_id,
+        "subject": "Aviso importante" if parent_id is None else "Re: Aviso importante",
+        "author": {"id": 8, "fullname": author},
+        "message": message,
+        "messageformat": 1,
+        "timecreated": 1704067200 + post_id,
+        "timemodified": 1704067200 + post_id,
+        "isdeleted": False,
+        "isprivatereply": False,
+        "attachments": [],
+        **extra,
+    }
+
+
+# En orden cronológico: la respuesta 9004 llega después de la 9003 pero cuelga
+# de la 9002, así que el orden de lectura del hilo es 9001, 9002, 9004, 9003.
+DISCUSSION_POSTS: dict[str, Any] = {
+    "posts": [
+        _post(
+            9001,
+            None,
+            "Profesor Uno",
+            "<p>Hola, mundo</p><p>Segundo párrafo</p>",
+            attachments=[
+                {
+                    "filename": "guia.pdf",
+                    "url": "https://moovi.uvigo.gal/pluginfile.php/1/guia.pdf",
+                    "filesize": 2048,
+                    "mimetype": "application/pdf",
+                }
+            ],
+        ),
+        _post(9002, 9001, "Ana Alumna", "<p>Primera respuesta</p>"),
+        _post(9003, 9001, "Sin Grupo", "<p>Segunda respuesta</p>"),
+        _post(9004, 9002, "Profesor Uno", "<p>Contestación a Ana</p>"),
+    ],
+    "forumid": 2217,
+    "courseid": 101,
     "warnings": [],
 }
 
@@ -318,6 +370,29 @@ class FakeMoodle:
             )
             return
 
+        # Respuestas reales de Moodle para un foro o un hilo que no existen.
+        if params.get("forumid") == "999999999":
+            self._send(
+                handler,
+                200,
+                {
+                    "exception": "moodle_exception",
+                    "errorcode": "Unable to find forum with id 999999999",
+                    "message": "error/Unable to find forum with id 999999999",
+                },
+            )
+            return
+        if params.get("discussionid") == "999999999":
+            self._send(
+                handler,
+                200,
+                {
+                    "exception": "Error",
+                    "message": "Call to a member function get_forum_id() on null",
+                },
+            )
+            return
+
         responses: dict[str, object] = {
             "core_webservice_get_site_info": SITE_INFO,
             "core_enrol_get_users_courses": COURSES,
@@ -327,6 +402,7 @@ class FakeMoodle:
             "mod_forum_get_forums_by_courses": self.forums,
             "mod_forum_get_forum_discussions": self.announcements,
             "mod_forum_get_discussion_post": self.discussion_post,
+            "mod_forum_get_discussion_posts": DISCUSSION_POSTS,
         }
         if function not in responses:
             self._send(

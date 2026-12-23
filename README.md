@@ -2,7 +2,7 @@
 
 Herramienta de línea de comandos para consultar **Moovi**, la plataforma Moodle de la Universidade de Vigo, en **modo de solo lectura** y a través de su API oficial de servicios web.
 
-Permite listar tus cursos, ver el contenido de una asignatura, descargar sus archivos y carpetas, consultar el alumnado matriculado, revisar las tareas y leer el foro de noticias. No hace *scraping* y no modifica nada en Moovi.
+Permite listar tus cursos, ver el contenido de una asignatura, descargar sus archivos y carpetas, consultar el alumnado matriculado, revisar las tareas y leer los foros. No hace *scraping* y no modifica nada en Moovi.
 
 > Documentación técnica: [`docs/architecture.md`](docs/architecture.md).
 
@@ -83,6 +83,7 @@ uv run moovi download 12345 -o apuntes
 uv run moovi participants 12345
 uv run moovi assignments 12345
 uv run moovi announcements 12345
+uv run moovi forums 12345
 
 # Para componer con herramientas Unix
 uv run moovi courses --format raw | grep -i "matemáticas"
@@ -94,7 +95,7 @@ Cuando la salida va a un pipe o a un fichero, `moovi` escribe siempre en UTF-8, 
 
 ### `moovi login`
 
-Autentica contra Moovi, valida el token y lo guarda en `~/.cache/moovi/token.json` con permisos `0600`.
+Autentica contra Moovi, valida el token y lo guarda en `~/.cache/moovi/token.json` con permisos `0600` (ver [Seguridad](#seguridad-y-datos-personales)).
 
 Si no hay una sesión válida, pide usuario y contraseña por terminal. La contraseña se introduce sin eco y no se guarda.
 
@@ -262,11 +263,60 @@ ID   NOMBRE       ENTREGA              CIERRE  NOTA MÁX.
 501  Práctica 1   2024-01-01 00:00 UTC  —       100
 ```
 
+## Leer los foros
+
+Se navega en tres pasos, usando en cada uno el `ID` que muestra el anterior:
+
+```bash
+moovi forums 12345          # foros del curso
+moovi discussions 2218      # hilos de un foro (FORUM_ID)
+moovi posts 48026           # mensajes de un hilo (DISCUSSION_ID)
+```
+
+### `moovi forums COURSE_ID`
+
+```
+ID    NOMBRE         TIPO     HILOS
+----  -------------  -------  -----
+2217  Foro de novas  news     4
+2218  Foro xeral     general  12
+```
+
+### `moovi discussions FORUM_ID`
+
+Muestra los 10 hilos con actividad más reciente; cambia el número con `--limit`. Los hilos fijados pueden aparecer primero.
+
+```
+ID     ASUNTO                 AUTOR        ÚLTIMA ACTIVIDAD      RESPUESTAS
+-----  ---------------------  -----------  --------------------  ----------
+48026  Duda sobre la entrega  Ana Alumna   2026-03-02 17:40 UTC  2
+```
+
+### `moovi posts DISCUSSION_ID`
+
+Muestra el hilo completo. Cada respuesta aparece detrás del mensaje que contesta, con sangría según su profundidad. `--limit N` se queda con los N primeros mensajes en ese orden.
+
+```
+ID     AUTOR             FECHA                 MENSAJE
+-----  ----------------  --------------------  ----------------------------------
+63251  Ana Alumna        2026-03-02 10:00 UTC  Duda sobre la entrega
+                                               ¿Se puede entregar en parejas?
+                                               Adjuntos: borrador.pdf
+63260  ↳ Profesor Uno    2026-03-02 12:15 UTC  Sí, indicad los dos nombres.
+63262    ↳ Ana Alumna    2026-03-02 17:40 UTC  Gracias.
+```
+
+En la tabla y el CSV, los enlaces muestran su URL y las imágenes aparecen como `[imagen: descripción]`.
+
+En JSON cada mensaje incluye `parent_id` (`null` en el inicial), `message` (HTML original), `message_text`, `attachments`, `deleted` y `private_reply`. Los adjuntos se listan con su nombre y URL; `download` no los descarga.
+
+Ves lo mismo que verías en la web: Moovi aplica tus permisos, los mensajes eliminados u ocultos llegan con un texto genérico y en los foros de pregunta y respuesta puede que no veas otras respuestas hasta publicar la tuya. Leer un hilo no publica ni modifica nada.
+
 ## Manejo del foro de noticias de Moovi
 
 Moovi crea automáticamente en cada materia un foro de noticias al que se suscriben obligatoriamente todos los participantes. Se usa para enviar avisos al alumnado.
 
-`moovi announcements` localiza ese foro por su tipo (`news`), no por su nombre, porque el nombre cambia con el idioma o puede renombrarse. No es un gestor genérico de foros: está pensado para el foro de noticias de Moovi.
+`moovi announcements` localiza ese foro por su tipo (`news`), no por su nombre, porque el nombre cambia con el idioma o puede renombrarse. Es un atajo para el foro de noticias; para los demás foros usa [`forums`, `discussions` y `posts`](#leer-los-foros). Para ver las respuestas a un anuncio, pasa a `posts` el número de la columna `HILO`.
 
 ```bash
 moovi announcements 12345
@@ -278,9 +328,9 @@ moovi announcements 12345 --format raw
 Sin `--limit`, muestra los 10 anuncios más recientes. Si una materia no tiene foro de noticias, el comando lo indica y lista los foros disponibles para usar con `--forum-id`.
 
 ```
-ID     FECHA                 AUTOR                 ASUNTO                                RESPUESTAS
------  --------------------  --------------------  ------------------------------------  ----------
-63251  2026-07-13 08:51 UTC  Daniel González Peña  PROII: Notas finales de la convocatoria  0
+ID     FECHA                 AUTOR                 ASUNTO                                   RESPUESTAS  HILO
+-----  --------------------  --------------------  ---------------------------------------  ----------  -----
+63251  2026-07-13 08:51 UTC  Daniel González Peña  PROII: Notas finales de la convocatoria  0           48026
 ```
 
 En Moovi el foro suele llamarse `Foro de novas` o `Foro de anuncios`, pero el nombre no es fiable. El identificador estable es `type = "news"` y, como refuerzo, `forcesubscribe = 1`.
@@ -295,7 +345,7 @@ También puedes usar `--forum-id` si la materia no tiene un foro `news` y quiere
 
 ### `moovi announcement-content ANNOUNCEMENT_ID`
 
-Muestra el contenido de un anuncio. El id es el que aparece en la columna `ID` de `moovi announcements`.
+Muestra el contenido de un anuncio. El id es el que aparece en la columna `ID` de `moovi announcements` (no el de la columna `HILO`).
 
 ```bash
 moovi announcement-content 63251
@@ -377,8 +427,11 @@ Columnas de `--format raw`:
 | `download` | `status, module_id, path, size, error` |
 | `participants` | `id, id_number, first_name, last_name, groups, roles, last_access, email` |
 | `assignments` | `id, course_id, name, due_date, cutoff_date, max_grade` |
-| `announcements` | `id, created, author, subject, num_replies, pinned, locked` |
+| `announcements` | `id, created, author, subject, num_replies, pinned, locked, discussion_id` |
 | `announcement-content` | `id, discussion_id, subject, author, created, modified, message_text` |
+| `forums` | `id, name, type, num_discussions, force_subscribe` |
+| `discussions` | `id, post_id, subject, author, created, modified, num_replies, pinned, locked` |
+| `posts` | `id, parent_id, discussion_id, author, created, modified, subject, message_text, attachments, deleted, private_reply` |
 
 En `contents`, se genera una fila por sección y la columna `modules` une los módulos con `;` en formato `mod_name:nombre:1|0`. En `participants`, la columna `email` existe siempre y queda vacía salvo que uses `--emails`; `id_number` también existe siempre y queda vacía si Moovi no la informa.
 
@@ -390,7 +443,7 @@ La columna `groups` une los grupos con `;`. Si un nombre de grupo contuviera `;`
 |---|---|
 | `0` | Correcto. |
 | `1` | Descarga parcial: algún archivo quedó en `conflict` o `failed`. |
-| `2` | Error de configuración o autenticación (`.env`, credenciales, token). |
+| `2` | Error de configuración o autenticación (`.env`, credenciales, token), o un argumento o id que no sirve. |
 | `3` | Error de la API o de red. |
 | `4` | Moovi ha denegado el acceso (permisos insuficientes). |
 
@@ -444,7 +497,7 @@ Moovi no responde o está en mantenimiento. La CLI reintenta una vez los errores
 
 ## Seguridad y datos personales
 
-- El token se guarda en `~/.cache/moovi/token.json` con permisos `0600`; la contraseña no se guarda.
+- El token se guarda en `~/.cache/moovi/token.json` con permisos `0600`; la contraseña no se guarda. Windows no aplica esos permisos: el fichero hereda los de su carpeta, que en el perfil de usuario solo dan acceso a tu cuenta, a SYSTEM y a los administradores. Si cambias `XDG_CACHE_HOME`, elige una carpeta privada.
 - `moovi login` pide la contraseña por terminal con `getpass`, sin eco y sin dejarla en el historial.
 - Un agente no debe pedirte la contraseña por chat: si no hay sesión, debe indicarte que ejecutes `moovi login`.
 - El cliente limita las funciones a una lista de solo lectura.

@@ -7,14 +7,14 @@ from moovi.domain.errors import (
     ConfigError,
     NoAnnouncementsForumError,
 )
-from moovi.domain.models import Announcement, AnnouncementContent, Forum
+from moovi.domain.models import AnnouncementContent, Discussion, Forum
 from moovi.logic.services.announcements import AnnouncementService
 
 NEWS = Forum(2217, 101, "Foro de novas", "news", True)
 GENERAL = Forum(2218, 101, "Foro xeral", "general", False)
 NEWS_2 = Forum(2219, 101, "Avisos", "news", True)
 NEWS_OPTIONAL = Forum(2220, 101, "Noticias", "news", False)
-ANNOUNCEMENT = Announcement(9001, "Aviso", "Profesor", None, 0, False, False)
+ANNOUNCEMENT = Discussion(8001, 9001, "Aviso", "Profesor")
 CONTENT = AnnouncementContent(9001, 8001, "Aviso", "Profesor", message="<p>Hola</p>")
 
 
@@ -29,7 +29,7 @@ class FakeSession:
 
     def forum_discussions(
         self, forum_id: int, limit: int
-    ) -> list[Announcement]:
+    ) -> list[Discussion]:
         self.calls.append((forum_id, limit))
         return [ANNOUNCEMENT]
 

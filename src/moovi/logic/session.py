@@ -11,12 +11,13 @@ from typing import TypeVar
 
 from moovi.domain.errors import ConfigError, InvalidTokenError
 from moovi.domain.models import (
-    Announcement,
     AnnouncementContent,
     Assignment,
     Course,
+    Discussion,
     Forum,
     Participant,
+    Post,
     Section,
     SiteInfo,
 )
@@ -137,11 +138,16 @@ class MoodleSession:
 
     def forum_discussions(
         self, forum_id: int, limit: int
-    ) -> list[Announcement]:
+    ) -> list[Discussion]:
         return self._call(
             lambda token: self._gateway.forum_discussions(
                 token, forum_id, limit
             )
+        )
+
+    def discussion_posts(self, discussion_id: int) -> list[Post]:
+        return self._call(
+            lambda token: self._gateway.discussion_posts(token, discussion_id)
         )
 
     def discussion_post(self, post_id: int) -> AnnouncementContent:

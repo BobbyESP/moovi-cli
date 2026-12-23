@@ -1,12 +1,16 @@
 from datetime import timezone
 
+import pytest
+
+from moovi.domain.errors import ApiError
 from moovi.network.mappers import (
     map_announcement_content,
-    map_announcements,
     map_assignments,
     map_courses,
+    map_discussions,
     map_forums,
     map_participants,
+    map_posts,
     map_sections,
     map_site_info,
     timestamp,
@@ -235,11 +239,13 @@ def test_maps_forums() -> None:
 
 
 def test_maps_announcements() -> None:
-    [announcement] = map_announcements(
+    [discussion] = map_discussions(
         {
             "discussions": [
                 {
                     "id": 9001,
+                    "discussion": 8001,
+                    "timemodified": 1704153600,
                     "name": "Aviso importante",
                     "userfullname": "Profesor Uno",
                     "created": 1704067200,
@@ -251,13 +257,14 @@ def test_maps_announcements() -> None:
         }
     )
 
-    assert announcement.id == 9001
-    assert announcement.subject == "Aviso importante"
-    assert announcement.author == "Profesor Uno"
-    assert announcement.created is not None
-    assert announcement.num_replies == 2
-    assert announcement.pinned is True
-    assert announcement.locked is False
+    assert (discussion.id, discussion.post_id) == (8001, 9001)
+    assert discussion.modified == timestamp(1704153600)
+    assert discussion.subject == "Aviso importante"
+    assert discussion.author == "Profesor Uno"
+    assert discussion.created is not None
+    assert discussion.num_replies == 2
+    assert discussion.pinned is True
+    assert discussion.locked is False
 
 
 def test_maps_announcement_content() -> None:
@@ -292,4 +299,35 @@ def test_mappers_tolerate_bad_shapes() -> None:
     assert map_participants("nope") == []
     assert map_assignments([]) == []
     assert map_forums({}) == []
-    assert map_announcements([]) == []
+    assert map_discussions([]) == []
+
+
+def test_map_posts_handles_deleted_posts() -> None:
+    [post] = map_posts(
+        {
+            "posts": [
+                {
+                    "id": 2,
+                    "discussionid": 8001,
+                    "parentid": 1,
+                    "subject": "Mensaje eliminado",
+                    "author": {"id": None, "fullname": None},
+                    "message": "Este mensaje ha sido eliminado",
+                    "timecreated": None,
+                    "timemodified": None,
+                    "isdeleted": True,
+                    "attachments": [],
+                }
+            ]
+        }
+    )
+
+    assert (post.id, post.discussion_id, post.parent_id) == (2, 8001, 1)
+    assert post.author == ""
+    assert post.created is None
+    assert post.deleted is True
+
+
+def test_map_posts_rejects_unexpected_responses() -> None:
+    with pytest.raises(ApiError):
+        map_posts([])

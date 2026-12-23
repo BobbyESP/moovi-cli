@@ -3,6 +3,8 @@ import os
 import stat
 from pathlib import Path
 
+import pytest
+
 from moovi.domain.values import Token
 from moovi.infra.token_store import FileTokenStore
 
@@ -20,6 +22,9 @@ def test_save_and_load_roundtrip(tmp_path: Path) -> None:
     assert loaded.value == "abc123"
 
 
+@pytest.mark.skipif(
+    os.name == "nt", reason="Windows no aplica permisos POSIX; rigen las ACL"
+)
 def test_file_permissions_are_0600(tmp_path: Path) -> None:
     path = tmp_path / "cache" / "token.json"
     store = FileTokenStore(path)

@@ -66,6 +66,28 @@ class UnknownModuleError(MooviError):
         )
 
 
+class UnknownForumError(MooviError):
+    """El foro pedido no existe."""
+
+    def __init__(self, forum_id: int) -> None:
+        self.forum_id = forum_id
+        super().__init__(
+            f"No existe el foro {forum_id}. "
+            "Usa el ID que muestra `moovi forums COURSE_ID`."
+        )
+
+
+class UnknownDiscussionError(MooviError):
+    """El hilo pedido no existe."""
+
+    def __init__(self, discussion_id: int) -> None:
+        self.discussion_id = discussion_id
+        super().__init__(
+            f"No existe el hilo {discussion_id}. Usa el ID de "
+            "`moovi discussions` o la columna HILO de `moovi announcements`."
+        )
+
+
 class IncompleteDownloadError(MooviError):
     """El contenido recibido no coincide con el tamaño que anuncia Moodle."""
 

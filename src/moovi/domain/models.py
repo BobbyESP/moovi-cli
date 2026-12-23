@@ -106,17 +106,40 @@ class Forum:
     name: str
     type: str
     force_subscribe: bool
+    num_discussions: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
-class Announcement:
+class Discussion:
+    """Hilo de un foro. ``id`` es el hilo y ``post_id`` su mensaje inicial."""
+
     id: int
+    post_id: int
     subject: str
     author: str
     created: datetime | None = None
+    modified: datetime | None = None
     num_replies: int = 0
     pinned: bool = False
     locked: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Post:
+    """Mensaje de un hilo. ``parent_id`` es ``None`` en el mensaje inicial."""
+
+    id: int
+    discussion_id: int
+    subject: str
+    author: str
+    parent_id: int | None = None
+    created: datetime | None = None
+    modified: datetime | None = None
+    message_format: int = 1
+    message: str = ""
+    attachments: tuple[RemoteFile, ...] = ()
+    deleted: bool = False
+    private_reply: bool = False
 
 
 @dataclass(frozen=True, slots=True)

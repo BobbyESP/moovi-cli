@@ -21,14 +21,17 @@ from moovi.domain.errors import (
     ApiError,
     NetworkError,
     ReadOnlyViolation,
+    UnknownDiscussionError,
+    UnknownForumError,
 )
 from moovi.domain.models import (
-    Announcement,
     AnnouncementContent,
     Assignment,
     Course,
+    Discussion,
     Forum,
     Participant,
+    Post,
     Section,
     SiteInfo,
 )
@@ -37,11 +40,12 @@ from moovi.logic.ports import MoodleGateway
 from moovi.network.errors import raise_for_moodle_error
 from moovi.network.mappers import (
     map_announcement_content,
-    map_announcements,
     map_assignments,
     map_courses,
+    map_discussions,
     map_forums,
     map_participants,
+    map_posts,
     map_sections,
     map_site_info,
 )
@@ -50,6 +54,12 @@ from moovi.network.params import flatten_params
 _RETRY_DELAY_SECONDS = 0.2
 _FILE_ENDPOINT = "/webservice/pluginfile.php/"
 _FILE_BUFFER_BYTES = 64 * 1024
+
+# Moodle no tiene un `errorcode` estable para estos casos: con un foro
+# inexistente devuelve esta frase y, con un hilo inexistente, un error de PHP.
+_MISSING_FORUM = "Unable to find forum"
+_MISSING_DISCUSSION = "get_forum_id() on null"
+_MISSING_RECORD_CODES = frozenset({"invalidrecord", "invalidrecordunknown"})
 
 # Único punto donde se declara qué se puede llamar. Si añades una función,
 # añádela aquí y crea su comando correspondiente.
@@ -62,6 +72,7 @@ READ_ONLY_FUNCTIONS = frozenset(
         "mod_assign_get_assignments",
         "mod_forum_get_forums_by_courses",
         "mod_forum_get_forum_discussions",
+        "mod_forum_get_discussion_posts",
         "mod_forum_get_discussion_post",
     }
 )
@@ -189,16 +200,36 @@ class MoodleRestClient(MoodleGateway):
 
     def forum_discussions(
         self, token: Token, forum_id: int, limit: int
-    ) -> list[Announcement]:
-        data = self.call(
-            token,
-            "mod_forum_get_forum_discussions",
-            forumid=forum_id,
-            sortorder=-1,
-            page=0,
-            perpage=limit,
-        )
-        return map_announcements(data)
+    ) -> list[Discussion]:
+        try:
+            data = self.call(
+                token,
+                "mod_forum_get_forum_discussions",
+                forumid=forum_id,
+                sortorder=-1,
+                page=0,
+                perpage=limit,
+            )
+        except ApiError as exc:
+            if _is_missing(exc, _MISSING_FORUM):
+                raise UnknownForumError(forum_id) from exc
+            raise
+        return map_discussions(data)
+
+    def discussion_posts(self, token: Token, discussion_id: int) -> list[Post]:
+        try:
+            data = self.call(
+                token,
+                "mod_forum_get_discussion_posts",
+                discussionid=discussion_id,
+                sortby="created",
+                sortdirection="ASC",
+            )
+        except ApiError as exc:
+            if _is_missing(exc, _MISSING_DISCUSSION):
+                raise UnknownDiscussionError(discussion_id) from exc
+            raise
+        return map_posts(data)
 
     def discussion_post(
         self, token: Token, post_id: int
@@ -278,6 +309,14 @@ def _raise_for_file_error(reader: io.BufferedReader, content_type: str) -> None:
         return
     if isinstance(payload, Mapping):
         raise_for_moodle_error(payload)
+
+
+def _is_missing(error: ApiError, marker: str) -> bool:
+    return (
+        error.code in _MISSING_RECORD_CODES
+        or marker in error.code
+        or marker in error.message
+    )
 
 
 def _as_mapping(data: object) -> Mapping[str, Any]:
