@@ -94,7 +94,7 @@ Cuando la salida va a un pipe o a un fichero, `moovi` escribe siempre en UTF-8, 
 
 ### `moovi login`
 
-Autentica contra Moovi, valida el token y lo guarda en `~/.cache/moovi/token.json` con permisos `0600`.
+Autentica contra Moovi, valida el token y lo guarda en `~/.cache/moovi/token.json` con permisos `0600` (ver [Seguridad](#seguridad-y-datos-personales)).
 
 Si no hay una sesión válida, pide usuario y contraseña por terminal. La contraseña se introduce sin eco y no se guarda.
 
@@ -444,7 +444,7 @@ Moovi no responde o está en mantenimiento. La CLI reintenta una vez los errores
 
 ## Seguridad y datos personales
 
-- El token se guarda en `~/.cache/moovi/token.json` con permisos `0600`; la contraseña no se guarda.
+- El token se guarda en `~/.cache/moovi/token.json` con permisos `0600`; la contraseña no se guarda. Windows no aplica esos permisos: el fichero hereda los de su carpeta, que en el perfil de usuario solo dan acceso a tu cuenta, a SYSTEM y a los administradores. Si cambias `XDG_CACHE_HOME`, elige una carpeta privada.
 - `moovi login` pide la contraseña por terminal con `getpass`, sin eco y sin dejarla en el historial.
 - Un agente no debe pedirte la contraseña por chat: si no hay sesión, debe indicarte que ejecutes `moovi login`.
 - El cliente limita las funciones a una lista de solo lectura.

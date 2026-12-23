@@ -182,7 +182,7 @@ Moodle devuelve **HTTP 200** en sus errores; el discriminante es `errorcode` (o 
 3. Si no hay token y hay usuario/contraseña en el entorno, se llama a `POST /login/token.php` con `service=moodle_mobile_app`.
 4. `moovi login` permite introducir usuario y contraseña por terminal. La contraseña se lee con `getpass` y no se persiste; solo se guarda el token.
 5. `moovi login --no-input` usa `MOOVI_USER`/`MOOVI_PASSWORD` del entorno para scripts y CI.
-6. El token se guarda en el fichero con permisos `0600`.
+6. El token se guarda en el fichero con permisos `0600`. En Windows no se aplican: el fichero hereda las ACL del perfil de usuario y los tests omiten la comprobación del modo.
 7. Ante `invalidtoken`, `MoodleSession` hace un único login nuevo y reintenta la operación si hay credenciales.
 8. Si no hay credenciales para renovar, se propaga `ConfigError` indicando que se ejecute `moovi login`.
 

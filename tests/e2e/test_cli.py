@@ -30,7 +30,9 @@ def test_login_reads_dotenv_and_stores_token(
     assert "Profesor de Prueba" in result.stdout
     path = token_path(tmp_path)
     assert path.exists()
-    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+    # Windows no aplica permisos POSIX: el fichero hereda las ACL de la carpeta.
+    if os.name != "nt":
+        assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
     assert json.loads(path.read_text(encoding="utf-8"))["token"] == "test-token"
 
 

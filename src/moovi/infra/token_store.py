@@ -1,4 +1,7 @@
-"""Adaptador de ``TokenStore``: fichero local con permisos 0600."""
+"""Adaptador de ``TokenStore``: fichero local con permisos 0600.
+
+Windows no aplica permisos POSIX: allí el fichero hereda las ACL de su carpeta.
+"""
 
 from __future__ import annotations
 
